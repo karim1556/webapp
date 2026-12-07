@@ -32,6 +32,7 @@ def create_app():
         SUPABASE_ADMIN_KEY=config.SUPABASE_ADMIN_KEY,
         PUBLIC_ORIGIN=config.PUBLIC_ORIGIN,
         DEFAULT_DEVICE=config.DEFAULT_DEVICE,
+        FIREBASE_LIVE_URL=config.FIREBASE_LIVE_URL,
     )
     login_manager = LoginManager(app)
 

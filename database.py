@@ -333,24 +333,24 @@ def get_daily_pain_averages(user_id, days=30):
 
 # ─── Diary Entries ────────────────────────────────────────────────────────────
 
-def insert_diary_entry(user_id, self_rating, notes, ml_pain_avg=None):
+def insert_diary_entry(user_id, self_rating, notes, ml_pain_avg=None, device_source="supabase"):
     conn = get_db()
     conn.execute(
         """INSERT INTO diary_entries
-           (user_id, self_pain_rating, notes, ml_pain_avg)
-           VALUES (%s,%s,%s,%s)""",
-        (user_id, self_rating, notes, ml_pain_avg),
+           (user_id, self_pain_rating, notes, ml_pain_avg, device_source)
+           VALUES (%s,%s,%s,%s,%s)""",
+        (user_id, self_rating, notes, ml_pain_avg, device_source),
     )
     conn.commit()
     conn.close()
 
 
-def get_diary_entries(user_id, limit=60):
+def get_diary_entries(user_id, limit=60, device_source="supabase"):
     conn = get_db()
     rows = conn.execute(
-        """SELECT * FROM diary_entries WHERE user_id=%s
+        """SELECT * FROM diary_entries WHERE user_id=%s AND device_source=%s
            ORDER BY entry_date DESC LIMIT %s""",
-        (user_id, limit),
+        (user_id, device_source, limit),
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -366,8 +366,8 @@ def insert_pain_report(user_id, report):
             """INSERT INTO pain_reports
                (user_id, report_type, occurred_at_utc, started_at_utc,
                 ended_at_utc, timezone, pain_rating, pain_type,
-                qualities_json, activity, relief, notes)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                qualities_json, activity, relief, notes, device_source)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
             (
                 user_id,
                 report["report_type"],
@@ -381,6 +381,7 @@ def insert_pain_report(user_id, report):
                 report.get("activity"),
                 report.get("relief"),
                 report.get("notes"),
+                report.get("device_source", "supabase"),
             ),
         )
         report_id = cur.fetchone()["id"]
@@ -393,14 +394,14 @@ def insert_pain_report(user_id, report):
         conn.close()
 
 
-def get_pain_reports(user_id, days=14, limit=1000):
+def get_pain_reports(user_id, days=14, limit=1000, device_source="supabase"):
     """Return patient-entered reports in the requested UTC lookback window."""
     conn = get_db()
     rows = conn.execute(
         """SELECT * FROM pain_reports
-           WHERE user_id=%s AND occurred_at_utc >= CURRENT_TIMESTAMP - make_interval(days => %s)
+           WHERE user_id=%s AND device_source=%s AND occurred_at_utc >= CURRENT_TIMESTAMP - make_interval(days => %s)
            ORDER BY occurred_at_utc DESC, id DESC LIMIT %s""",
-        (user_id, int(days), int(limit)),
+        (user_id, device_source, int(days), int(limit)),
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -432,7 +433,7 @@ def insert_pain_sos_event(user_id, occurred_at_utc, timezone_name, sensor_log_id
         conn.close()
 
 
-def get_pain_sos_events(user_id, days=14, limit=1000):
+def get_pain_sos_events(user_id, days=14, limit=1000, device_source="supabase"):
     """Return SOS taps with their linked sensor readings, oldest to newest."""
     conn = get_db()
     rows = conn.execute(
@@ -444,14 +445,14 @@ def get_pain_sos_events(user_id, days=14, limit=1000):
                   sl.gyro_x, sl.gyro_y, sl.gyro_z
            FROM (
                SELECT * FROM pain_sos_events
-               WHERE user_id=%s AND occurred_at_utc >= CURRENT_TIMESTAMP - make_interval(days => %s)
+               WHERE user_id=%s AND device_source=%s AND occurred_at_utc >= CURRENT_TIMESTAMP - make_interval(days => %s)
                ORDER BY occurred_at_utc DESC, id DESC LIMIT %s
            ) e
            LEFT JOIN pain_sos_sensor_samples s ON s.sos_event_id=e.id
            LEFT JOIN sensor_logs sl ON sl.id=s.sensor_log_id AND sl.user_id=e.user_id
            ORDER BY e.occurred_at_utc DESC, e.id DESC, s.sample_order ASC
            """,
-        (user_id, int(days), int(limit)),
+        (user_id, device_source, int(days), int(limit)),
     ).fetchall()
     conn.close()
 
@@ -487,16 +488,16 @@ def get_pain_sos_events(user_id, days=14, limit=1000):
     return list(events.values())
 
 
-def get_legacy_diary_reports(user_id, days=14, limit=500):
+def get_legacy_diary_reports(user_id, days=14, limit=500, device_source="supabase"):
     """Return older daily self-reports for continuity in the new diary view."""
     conn = get_db()
     rows = conn.execute(
         """SELECT id, self_pain_rating, notes, created_at
            FROM diary_entries
-           WHERE user_id=%s AND self_pain_rating IS NOT NULL
+           WHERE user_id=%s AND device_source=%s AND self_pain_rating IS NOT NULL
              AND created_at >= CURRENT_TIMESTAMP - make_interval(days => %s)
            ORDER BY created_at DESC, id DESC LIMIT %s""",
-        (user_id, int(days), int(limit)),
+        (user_id, device_source, int(days), int(limit)),
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]

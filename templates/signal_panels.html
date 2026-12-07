@@ -1,3 +1,11 @@
+{% if firebase_device %}
+{% set panels = [
+  ('cardiac', 'Heart rate & HRV', 'line', [('heart_rate', 'Heart rate', 'bpm', '#ba554a'), ('hrv_ms', 'HRV', 'ms', '#7453a8')]),
+  ('respiration', 'Respiration', 'area', [('respiration_rate', 'Breathing rate', 'breaths/min', '#327da3')]),
+  ('motion', 'Muscle and posture signals', 'line', [('emg_tone', 'EMG RMS', 'device units', '#7453a8'), ('posture_score', 'Posture score', 'device units', '#138577')]),
+  ('axes', 'Accelerometer and gyroscope', 'line', [('accel_x', 'Accel X', 'device units', '#ba554a'), ('accel_y', 'Accel Y', 'device units', '#327da3'), ('accel_z', 'Accel Z', 'device units', '#138577')])
+] %}
+{% else %}
 {% set panels = [
   ('optical', 'Optical pulse', 'points', [('pulse_raw_adc', 'PPG amplitude', 'ADC', '#167b9b')]),
   ('cardiac', 'Heart rate & HRV', 'line', [('heart_rate', 'Heart rate', 'bpm', '#ba554a'), ('hrv_rmssd', 'HRV RMSSD', 'ms', '#7453a8')]),
@@ -6,13 +14,14 @@
   ('perfusion', 'Perfusion index', 'line', [('perfusion_index', 'Perfusion index', '%', '#52779f')]),
   ('environment', 'Temperature & humidity', 'line', [('temperature_c', 'Temperature', '°C', '#a66926'), ('humidity_sweat', 'Humidity', '%', '#327da3')]),
   ('motion', 'Muscle motion', 'line', [('muscle_spasm_jerk', 'Motion spike', 'm/s²', '#7453a8')]),
-  ('pain', 'Pain Score', 'area', [('pain_index', 'Pain Score', '/ 100', '#a66926')])
+  ('pain', 'Legacy pain estimate', 'area', [('pain_index', 'Legacy pain estimate', '/ 100', '#a66926')])
 ] %}
+{% endif %}
 <div data-signal-grid>
   <div class="signal-toolbar">
     <div class="signal-tabs" role="tablist" aria-label="Signals">
       <button type="button" role="tab" id="{{ panel_prefix }}-tab-all" aria-controls="{{ panel_prefix }}-plots" aria-selected="true" data-signal-tab="all">Overview</button>
-      {% for key, title, style, series in panels %}
+      {% for key, title, style, series in panels if key != 'pain' or panel_prefix != 'live' %}
       <button type="button" role="tab" id="{{ panel_prefix }}-tab-{{ key }}" aria-controls="{{ panel_prefix }}-plots" aria-selected="false" tabindex="-1" data-signal-tab="{{ key }}">{{ title }}</button>
       {% endfor %}
     </div>
@@ -20,7 +29,7 @@
     <p class="page-sub">Optical and breathing trends use a five-reading median. The readings table shows the recorded values.</p>
   </div>
   <div class="signal-panel-grid" id="{{ panel_prefix }}-plots" role="tabpanel" aria-labelledby="{{ panel_prefix }}-tab-all" tabindex="0">
-    {% for key, title, style, series in panels %}
+    {% for key, title, style, series in panels if key != 'pain' or panel_prefix != 'live' %}
     <section class="chart-card signal-panel" data-signal-panel="{{ key }}" data-series='{{ series | tojson }}' data-plot-style="{{ style }}">
       <div class="signal-panel-heading">
         <h3 class="chart-title" id="{{ panel_prefix }}-{{ key }}-title">{{ title }}</h3>

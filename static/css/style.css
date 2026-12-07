@@ -1092,8 +1092,11 @@ body { text-rendering: optimizeLegibility; }
 .auth-shell .flash-container { position: relative; inset: auto; margin: .8rem auto 0; width: min(100% - 2rem, 1010px); }
 
 .dashboard-page .page-title, .page-header .page-title { letter-spacing: -.075em; }
-.device-id-link { padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 8px; color: var(--ink-2); background: var(--surface); font: 500 .72rem 'IBM Plex Mono', monospace; text-decoration: none; overflow-wrap: anywhere; }
-.device-id-link:hover { border-color: var(--teal); }
+.device-toggle { display: inline-flex; gap: .15rem; padding: .2rem; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.device-toggle button { min-height: 2rem; padding: .35rem .65rem; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font: inherit; font-size: .76rem; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.device-toggle button:hover { background: var(--paper); }
+.device-toggle button[aria-pressed="true"] { background: var(--teal); color: #fff; }
+.device-toggle button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .monitor-status-strip {
   display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 2.25rem;
   padding: 1rem 1.2rem; border: 1px solid #d5e5dd; border-radius: 14px; background: #edf5f0;
@@ -1104,6 +1107,7 @@ body { text-rendering: optimizeLegibility; }
 .monitor-heading { margin: 1.65rem 0 .8rem; }
 .monitor-notice { color: var(--ink-2); font-size: .8rem; }
 .monitor-notice:empty { display: none; }
+#monitor [data-last-valid] { text-decoration: underline dotted; text-underline-offset: .18em; }
 .monitor-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; }
 .monitor-metric {
   min-width: 0; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 14px;
@@ -1220,3 +1224,28 @@ body { text-rendering: optimizeLegibility; }
 .signal-raw input { accent-color: var(--teal); }
 .signal-panel-grid[data-focused=true] { grid-template-columns: minmax(0, 1fr); }
 .signal-panel-grid[data-focused=true] .signal-panel-plot { height: clamp(215px, 31vw, 335px); }
+
+.signal-research { margin: 1rem 0; }
+.signal-research .page-sub { margin-top: .3rem; }
+.signal-research-values { display: flex; gap: 1.3rem; flex-wrap: wrap; }
+.signal-research-values div { display: grid; gap: .2rem; }
+.signal-research .signal-panel-plot { margin-top: 1rem; height: clamp(145px, 19vw, 215px); }
+.signal-research .signal-panel-caption { margin-top: .85rem; }
+
+.signal-check-status { display: grid; gap: .3rem; margin-top: .9rem; padding: .8rem 1rem; border-inline-start: 3px solid var(--teal); border-radius: .5rem; background: #edf5f1; }
+.signal-check-status strong { color: var(--ink); font-size: 1.08rem; }
+.signal-check-status span { color: var(--ink-2); font-size: .82rem; }
+.signal-check-status[data-state="above"] { border-color: #a76a24; background: #fff4df; }
+.signal-check-status[data-state="insufficient_signal"], .signal-check-status[data-state="model_unavailable"] { border-color: #7c918e; background: #f1f4f3; }
+.signal-check-details { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.signal-check-details summary { width: fit-content; color: var(--teal); font-weight: 650; font-size: .82rem; cursor: pointer; }
+.signal-check-details dl { margin-top: .65rem; }
+.signal-check-details dt { color: var(--muted); font-size: .75rem; }
+.signal-check-details dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.signal-check-readings { margin: .9rem 0 0; flex-wrap: wrap; }
+.signal-check-readings > div { min-width: 8rem; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .5rem; }
+.learned-pulse-card strong { font-size: clamp(1.45rem, 3.2vw, 2.35rem); line-height: 1.2; }
+.signal-pattern-heading { margin-top: 1.1rem; }
+.learned-threshold-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap: .65rem; margin-top: .9rem; }
+.learned-threshold-grid .learned-pulse-card { margin: 0; padding: .65rem .75rem; align-content: start; }
+.learned-threshold-grid strong { font-size: clamp(1rem,2vw,1.4rem); }

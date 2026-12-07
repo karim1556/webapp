@@ -35,6 +35,7 @@ try:
             if separator and name in {
                 "SECRET_KEY", "SUPABASE_URL", "SUPABASE_PUBLIC_KEY", "SUPABASE_ADMIN_KEY", "SUPABASE_DB_URL",
                 "PHANTOMLIMB_ORIGIN", "PHANTOMLIMB_DEFAULT_DEVICE",
+                "FIREBASE_LIVE_URL",
             }:
                 os.environ.setdefault(name, value.strip())
 except FileNotFoundError:
@@ -46,7 +47,11 @@ SUPABASE_PUBLIC_KEY = os.environ.get("SUPABASE_PUBLIC_KEY", "")
 SUPABASE_ADMIN_KEY = os.environ.get("SUPABASE_ADMIN_KEY", "")
 SUPABASE_DB_URL = os.environ.get("SUPABASE_DB_URL", "")
 PUBLIC_ORIGIN = (os.environ.get("PHANTOMLIMB_ORIGIN") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
+DEVICE_1_ID = os.environ.get("PHANTOMLIMB_DEVICE_1_ID", "patient_01")
 DEFAULT_DEVICE = os.environ.get("PHANTOMLIMB_DEFAULT_DEVICE", "C6525")
+FIREBASE_LIVE_URL = os.environ.get(
+    "FIREBASE_LIVE_URL", "https://aiiot-a27b0-default-rtdb.firebaseio.com/AE490/patient_01/live.json",
+)
 TELEMETRY_POLL_SECONDS = 5
 LIVE_STALE_AFTER_SECONDS = 30
 

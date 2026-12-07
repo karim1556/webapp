@@ -1,0 +1,38 @@
+{
+  "dataset": "PainMonit Clinical Dataset v3",
+  "study_doi": "10.1038/s41597-024-03878-w",
+  "channel": "Bvp_RB",
+  "features": [
+    "typical_hr",
+    "hr_spread",
+    "recent_hr_change"
+  ],
+  "weights": [
+    -0.013523403595760078,
+    0.015966400474921812,
+    -0.034495711607581914
+  ],
+  "threshold": 0.6107688034226332,
+  "participant_count": 34,
+  "pair_count": 460,
+  "coverage": {
+    "recordings": 90,
+    "ratings": 1424,
+    "usable_windows": 802
+  },
+  "validation": {
+    "ranking_accuracy": 0.38636500440816596,
+    "ranking_95pct_subject_bootstrap": [
+      0.27891299683288845,
+      0.5005254931055103
+    ],
+    "median_heart_rate_baseline_accuracy": 0.4584697601463673,
+    "difference_vs_baseline_95pct_subject_bootstrap": [
+      -0.2029062911045075,
+      0.061512202714624854
+    ],
+    "lower_rated_pairs_above_cutoff": 0.1248913668031315,
+    "higher_rated_pairs_above_cutoff": 0.05793471234647705
+  },
+  "window_packets": 25
+}

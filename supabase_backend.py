@@ -4,6 +4,7 @@ import math
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+import config
 import requests
 from flask import current_app
 
@@ -41,7 +42,7 @@ RECORDING_FIELDS = [
     ("temperature_c", "Temperature", "°C"),
     ("humidity_sweat", "Humidity / sweat proxy", "%"),
     ("muscle_spasm_jerk", "Muscle motion / spasms", "m/s²"),
-    ("pain_index", "Pain Score", "/ 100"),
+    ("pain_index", "Legacy pain estimate", "/ 100"),
 ]
 
 
@@ -116,7 +117,8 @@ def normalize(row):
     # Firmware emits zero placeholders for missing optical measurements.
     # A contact flag of false also invalidates carried-over optical values.
     for key in PPG_MEASUREMENTS:
-        if reading["finger_detected"] is False or reading[key] == 0:
+        independent_respiration = key == "respiration_rate" and reading["device_id"] == config.DEVICE_1_ID
+        if (reading["finger_detected"] is False and not independent_respiration) or reading[key] == 0:
             reading[key] = None
     # The firmware uses the battery-voltage slot to upload the physical SOS flag.
     battery_value = reading["battery_voltage"]

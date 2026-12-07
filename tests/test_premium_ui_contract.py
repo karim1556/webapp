@@ -35,10 +35,11 @@ class PremiumUiContractTests(unittest.TestCase):
         ):
             self.assertIn(f"'{field}'", DASHBOARD)
 
-    def test_dashboard_hero_shows_only_the_random_forest_score(self):
-        self.assertIn('id="painIndexGauge"', DASHBOARD)
-        self.assertIn('data-field="pain_index"', DASHBOARD)
-        self.assertIn('<h2 id="painIndexTitle">Pain Score</h2>', DASHBOARD)
+    def test_dashboard_shows_research_cutoff_instead_of_a_pain_intensity_gauge(self):
+        self.assertIn('id="signalResearchChart"', DASHBOARD)
+        self.assertIn('id="signalResearchCutoff"', DASHBOARD)
+        self.assertNotIn('id="painIndexGauge"', DASHBOARD)
+        self.assertNotIn('data-field="pain_index"', DASHBOARD)
         self.assertNotIn('data-field="vas_score"', DASHBOARD)
         self.assertNotIn('data-field="pain_probability"', DASHBOARD)
 

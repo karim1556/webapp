@@ -1,7 +1,52 @@
 {% extends "base.html" %}
 {% block title %}Signal history | Neurosync AI{% endblock %}
-{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>{% endblock %}
+{% block head %}{% if not legacy_device %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>{% endif %}{% endblock %}
 {% block content %}
+{% if legacy_device %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Signal history</h1>
+    <p class="page-sub">Device 1 · Firebase keeps one reading at a time.</p>
+  </div>
+  <div class="header-right">
+    <a class="btn btn-ghost" href="{{ url_for('dashboard.dashboard_page') }}">Open Live Monitor</a>
+    <a class="btn btn-primary" href="{{ url_for('dashboard.history_page') }}">Refresh reading</a>
+  </div>
+</header>
+<section class="chart-card" aria-labelledby="snapshotTitle">
+  <div class="chart-card-header">
+    <h2 class="chart-title" id="snapshotTitle">Latest saved reading</h2>
+    {% if snapshot %}<p class="page-sub">{{ format_ist(snapshot.ts) if snapshot.ts else "Timestamp unavailable" }}</p>{% endif %}
+  </div>
+  {% if snapshot %}
+  {% set fields = [
+    ('heart_rate', 'Heart rate', 'bpm'), ('hrv_ms', 'HRV', 'ms'),
+    ('respiration_rate', 'Respiration', 'breaths/min'), ('breath_depth', 'Breath depth', ''),
+    ('emg_tone', 'EMG RMS', 'device units'), ('posture_score', 'Posture score', ''),
+    ('accel_x', 'Accelerometer X', ''), ('accel_y', 'Accelerometer Y', ''), ('accel_z', 'Accelerometer Z', ''),
+    ('gyro_x', 'Gyroscope X', ''), ('gyro_y', 'Gyroscope Y', ''), ('gyro_z', 'Gyroscope Z', '')
+  ] %}
+  <dl class="account-info-grid">
+    {% for key, label, unit in fields if snapshot[key] is not none %}
+    <div class="account-row">
+      <dt class="account-label">{{ label }}</dt>
+      <dd class="account-value">{{ '%g' | format(snapshot[key] | round(2)) }}{% if unit %} {{ unit }}{% endif %}</dd>
+    </div>
+    {% endfor %}
+    {% if snapshot.leads_on is not none %}
+    <div class="account-row">
+      <dt class="account-label">Electrode contact</dt>
+      <dd class="account-value">{{ "Detected" if snapshot.leads_on else "Absent" }}</dd>
+    </div>
+    {% endif %}
+  </dl>
+  {% elif snapshot_unavailable %}
+  <p class="page-sub">Device 1 readings are temporarily unavailable.</p>
+  {% else %}
+  <p class="page-sub">No reading is saved for Device 1 yet.</p>
+  {% endif %}
+</section>
+{% else %}
 <header class="page-header">
   <div>
     <p class="eyebrow">{{ 'Expert Dashboard' if expert_subject else 'Wearable workspace' }}</p>
@@ -62,9 +107,12 @@
     </div>
   </details>
   {% endif %}
+{% endif %}
 {% endblock %}
 {% block scripts %}
+{% if not legacy_device %}
 <script src="{{ url_for('static', filename='js/charts.js', v='neurosync-1') }}"></script>
 <script src="{{ url_for('static', filename='js/telemetry-chart.js', v='neurosync-1') }}"></script>
-<script src="{{ url_for('static', filename='js/history.js', v='expert-recordings-1') }}"></script>
+<script src="{{ url_for('static', filename='js/history.js', v='device-source-1') }}"></script>
+{% endif %}
 {% endblock %}

@@ -335,6 +335,7 @@
 
   function renderHardwareEvents(events, status) {
     const container = $('hardwareEventsList');
+    if (!container) return;
     const stampSection = $('hardwarePainStamps');
     const fields = JSON.parse(stampSection.dataset.fields);
     const archive = stampSection.dataset.archive === 'true';
@@ -376,7 +377,8 @@
     const reports = data.reports || [];
     const sensors = data.sensor_hours || [];
     const telemetryStatus = $('diaryTelemetryStatus');
-    telemetryStatus.textContent = data.sensor_status === 'archive' ? 'Open Signal History to review the archived sensor recordings by date.' : data.sensor_status === 'unavailable'
+    telemetryStatus.textContent = data.sensor_status === 'snapshot' ? 'Device readings are saved as they arrive.' :
+      data.sensor_status === 'archive' ? 'Open Signal History to review the archived sensor recordings by date.' : data.sensor_status === 'unavailable'
       ? 'Supabase telemetry is temporarily unavailable. Saved diary entries are shown below.'
       : data.sensor_truncated ? 'Showing hourly summaries for the latest 2,000 readings.' : '';
     telemetryStatus.hidden = !telemetryStatus.textContent;
@@ -393,10 +395,12 @@
   }
 
   async function loadTrends() {
-    const days = Number($('trendDays').value) || 14;
+    const period = $('trendDays');
+    const url = new URL(period.dataset.trendsUrl, window.location.origin);
+    url.searchParams.set('days', Number(period.value) || 14);
     $('painReportList').innerHTML = '<p class="table-loading">Loading your reports…</p>';
     try {
-      const response = await fetch('/api/pain-trends?days=' + encodeURIComponent(days), { cache: 'no-store', headers: { Accept: 'application/json' } });
+      const response = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/json' } });
       const body = await readJsonResponse(response);
       if (!response.ok || body.status !== 'ok') throw new Error(body.msg || 'Could not load your reports.');
       render(body);
@@ -462,7 +466,9 @@
     button.disabled = true;
     message.textContent = 'Saving…';
     try {
-      const response = await fetch('/api/pain-reports', {
+      const reportUrl = new URL('/api/pain-reports', window.location.origin);
+      reportUrl.searchParams.set('source', $('trendDays').dataset.deviceSource || 'supabase');
+      const response = await fetch(reportUrl, {
         method: 'POST',
         headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(payload),

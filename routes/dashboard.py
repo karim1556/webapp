@@ -13,17 +13,51 @@ import csv
 import io
 import json
 import re
+from collections import OrderedDict
+from time import monotonic
 
 import database as db
 import config
 import synthetic_archive as archive
+from firebase_archive import readings as firebase_readings
+from firebase_backend import DEVICE_1, normalize_record
+from ml.adaptive_sos import (ADAPTIVE_MATCH, SENSOR_MIN_CHANGE, compare_windows, fit_adaptive, learn_pulse_threshold, mark_example,
+                             mark_windows, similarity, threshold_window_value, validate_combination)
 from ml.patient_forest import score_readings
+from ml.signal_threshold import REFERENCE_SAMPLES, WINDOW_SIZE, load_model, score_windows
 from routes.auth import session_record
 from supabase_backend import (IST, RECORDING_FIELDS, SupabaseError, button_events_in_samples, hardware_events,
                               hourly_telemetry, telemetry, timestamp)
 
 dash_bp = Blueprint("dashboard", __name__)
 LIVE_SAMPLE_LIMIT = 200
+_adaptive_live = OrderedDict()
+DEVICE_SOURCES = ("firebase", "supabase")
+SOURCE_COOKIE = "neurosync_wearable_source"
+FIREBASE_RECORDING_FIELDS = [
+    ("heart_rate", "Heart rate", "bpm"),
+    ("hrv_ms", "HRV", "ms"),
+    ("respiration_rate", "Respiration", "breaths/min"),
+    ("breath_depth", "Breath depth", ""),
+    ("emg_tone", "EMG RMS", "device units"),
+    ("posture_score", "Posture score", ""),
+    ("accel_x", "Accelerometer X", ""), ("accel_y", "Accelerometer Y", ""),
+    ("accel_z", "Accelerometer Z", ""),
+    ("gyro_x", "Gyroscope X", ""), ("gyro_y", "Gyroscope Y", ""),
+    ("gyro_z", "Gyroscope Z", ""),
+]
+
+
+def _saved_source():
+    value = request.cookies.get(SOURCE_COOKIE)
+    return value if value in DEVICE_SOURCES else "supabase"
+
+
+def _requested_source():
+    value = request.args.get("source", _saved_source())
+    if value not in DEVICE_SOURCES:
+        abort(400)
+    return value
 
 
 @dash_bp.before_request
@@ -80,29 +114,52 @@ def _format_ist(iso_time):
 @dash_bp.route("/dashboard")
 @login_required
 def dashboard_page():
+    source = _saved_source()
     return render_template(
         "dashboard.html",
         poll_seconds=config.TELEMETRY_POLL_SECONDS,
         sample_limit=LIVE_SAMPLE_LIMIT,
         has_live_source=True,
+        device_source=source,
+        live_url=url_for("dashboard.api_live", source=source),
     )
+
+
+@dash_bp.post("/dashboard/device")
+@login_required
+def select_device():
+    source = request.form.get("source")
+    if source not in DEVICE_SOURCES:
+        abort(400)
+    response = redirect(url_for("dashboard.dashboard_page"), code=303)
+    response.set_cookie(SOURCE_COOKIE, source, max_age=365 * 24 * 60 * 60, httponly=True,
+                        samesite="Lax", secure=current_app.config["SESSION_COOKIE_SECURE"])
+    return response
 
 
 @dash_bp.route("/history")
 @login_required
 def history_page():
-    user_info = db.get_user_by_id(current_user.id)
-    return render_template("history.html", user=user_info, recording_fields=RECORDING_FIELDS,
+    if _saved_source() == "firebase":
+        return render_template("history.html", recording_fields=FIREBASE_RECORDING_FIELDS,
+                               history_device=DEVICE_1, firebase_device=True,
+                               format_ist=_format_ist,
+                               history_api=url_for("dashboard.api_history", source="firebase"),
+                               history_export_url=url_for("dashboard.history_export", source="firebase"))
+    return render_template("history.html", recording_fields=RECORDING_FIELDS, history_device="Device 2",
                            archive_profile=_archive_profile() if current_user.demo_patient_id else None,
-                           format_ist=_format_ist, history_api=url_for("dashboard.api_history"),
-                           history_export_url=url_for("dashboard.history_export"))
+                           format_ist=_format_ist, history_api=url_for("dashboard.api_history", source="supabase"),
+                           history_export_url=url_for("dashboard.history_export", source="supabase"))
 
 
 @dash_bp.route("/diary")
 @login_required
 def diary_page():
     user_info = db.get_user_by_id(current_user.id)
-    return render_template("diary.html", user=user_info, recording_fields=RECORDING_FIELDS)
+    source = _saved_source()
+    return render_template("diary.html", user=user_info, recording_fields=RECORDING_FIELDS,
+                           legacy_device=source == "firebase",
+                           trends_url=url_for("dashboard.api_pain_trends", source=source))
 
 
 @dash_bp.route("/validation")
@@ -213,15 +270,124 @@ def telemetry_error(error):
     return jsonify(status="unavailable", message="Supabase telemetry is temporarily unavailable."), 503
 
 
+def _device_1_fields(row):
+    return dict(row, leads_on=row.get("finger_detected"), hrv_ms=row.get("hrv_rmssd"),
+                breath_depth=None)
+
+
+@dash_bp.get("/api/learning-readiness")
+@login_required
+def learning_readiness():
+    if _requested_source() != "supabase":
+        abort(404)
+    device = current_user.device_id
+    token = session_record()["access_token"]
+    events = hardware_events(device, token, datetime.now(timezone.utc) - timedelta(days=90))
+    examples = []
+    marked_windows = []
+    # Bound the per-mark reads. SOS and packets already persist in telemetry.
+    recent = events[:30]
+    for event in recent:
+        mark = timestamp(event["occurred_at"])
+        readings = telemetry(
+            device, token, limit=REFERENCE_SAMPLES, since=mark - timedelta(minutes=3),
+            before=(event["occurred_at"], event["id"]),
+        )
+        # Equal receipt timestamps can include press-triggered changes.
+        preceding = [row for row in reversed(readings) if timestamp(row["ts"]) < mark]
+        example = mark_example(preceding, mark)
+        if example is not None:
+            examples.append((mark.astimezone(IST).date(), example))
+            marked_windows.append((mark, example, preceding))
+    candidate = fit_adaptive(examples)
+    key = (current_app._get_current_object(), current_user.id, device)
+    _adaptive_live.pop(key, None)
+    pulse_threshold = None
+    sensor_thresholds = {}
+    if candidate:
+        prototype = candidate.pop("prototype")
+        baseline = load_model("device_2")
+        held_day = max(day for day, _ in examples)
+        hold_start, hold_end = archive.day_bounds(held_day)
+        all_marks = [timestamp(event["occurred_at"]) for event in events]
+        held_marks = []
+        last_mark = None
+        for mark, example, rows in sorted(marked_windows, key=lambda window: window[0]):
+            if hold_start <= mark < hold_end and (last_mark is None or (mark - last_mark).total_seconds() >= 300):
+                held_marks.append((example, score_windows(rows, baseline)[-1]["status"] == "above"))
+                last_mark = mark
+        hold_rows = telemetry(device, token, limit=1500, since=hold_start, until=hold_end)[::-1]
+        comparisons = []
+        comparison_pulses = []
+        comparison_windows = []
+        for end in range(REFERENCE_SAMPLES, len(hold_rows) + 1, REFERENCE_SAMPLES):
+            rows = hold_rows[end - REFERENCE_SAMPLES:end]
+            stamp = timestamp(rows[-1]["ts"])
+            if any(abs((stamp - mark).total_seconds()) <= 300 for mark in all_marks):
+                continue
+            example = mark_example(rows, stamp)
+            if example is not None:
+                comparisons.append((example, score_windows(rows, baseline)[-1]["status"] == "above"))
+                comparison_pulses.append(mark_windows(rows, stamp)[1][0])
+                comparison_windows.append(rows)
+        validation = validate_combination(prototype, held_marks, comparisons)
+        candidate.update(validation)
+        if validation["enabled"] and baseline:
+            _adaptive_live[key] = (monotonic() + 150, hold_end, prototype)
+            if len(_adaptive_live) > 128:
+                _adaptive_live.popitem(last=False)
+        assignment = current_user.wearer_assignment
+        if isinstance(assignment, dict) and device and assignment.get("device_id") == device:
+            try:
+                assigned_at = timestamp(assignment["since"])
+            except (KeyError, TypeError, ValueError, AttributeError):
+                assigned_at = None
+            if assigned_at is not None and assigned_at <= hold_start and hold_end <= datetime.now(timezone.utc):
+                training_pulses, held_pulses = [], []
+                last_held = None
+                training_windows, test_windows = [], []
+                for mark, _, rows in sorted(marked_windows, key=lambda window: window[0]):
+                    if timestamp(rows[0]["ts"]) < assigned_at:
+                        continue
+                    earlier, latest = mark_windows(rows, mark)
+                    if mark < hold_start:
+                        training_windows.append((mark.astimezone(IST).date(), rows))
+                        training_pulses.append((mark.astimezone(IST).date(), earlier[0], latest[0]))
+                    elif hold_start <= mark < hold_end and (last_held is None or (mark - last_held).total_seconds() >= 300):
+                        test_windows.append(rows)
+                        held_pulses.append(latest[0])
+                        last_held = mark
+                pulse_threshold = learn_pulse_threshold(training_pulses, held_pulses, comparison_pulses)
+                for field, min_change in SENSOR_MIN_CHANGE.items():
+                    training = []
+                    for day, rows in training_windows:
+                        earlier = threshold_window_value(rows[:WINDOW_SIZE], field)
+                        recent_value = threshold_window_value(rows[WINDOW_SIZE:], field)
+                        if earlier is not None and recent_value is not None:
+                            training.append((day, earlier, recent_value))
+                    marked = [value for rows in test_windows
+                              if (value := threshold_window_value(rows[WINDOW_SIZE:], field)) is not None]
+                    unmarked = [value for rows in comparison_windows
+                                if (value := threshold_window_value(rows[WINDOW_SIZE:], field)) is not None]
+                    threshold = learn_pulse_threshold(training, marked, unmarked, min_change=min_change)
+                    if threshold is not None:
+                        sensor_thresholds[field] = threshold
+    return jsonify(marks=len(events), checked=len(recent), usable=len(examples),
+                   usable_days=len({day for day, _ in examples}), adaptive=candidate, pulse_threshold=pulse_threshold, sensor_thresholds=sensor_thresholds)
+
+
 @dash_bp.route("/api/live")
 @login_required
 def api_live():
-    device_id = current_user.device_id
+    device_1 = _requested_source() == "firebase"
+    device_id = config.DEVICE_1_ID if device_1 else current_user.device_id
     limit = max(1, min(request.args.get("limit", 1, type=int), LIVE_SAMPLE_LIMIT))
     samples = telemetry(device_id, session_record()["access_token"], limit=limit)
     if not samples:
         return jsonify(status="no_data", device_id=device_id, fresh=False, samples=[])
 
+    if device_1:
+        samples = [_device_1_fields(row) for row in samples]
     latest = samples[0]
     latest_received_at = timestamp(latest["ts"])
     age = max(0, (datetime.now(timezone.utc) - latest_received_at).total_seconds())
@@ -239,19 +405,67 @@ def api_live():
         active_samples.append(sample)
         last_received_at = recorded_at
 
-    score_readings(active_samples)
+    chronological = active_samples[::-1]
+    model = load_model("device_1" if device_1 else "device_2")
+    if limit > 1:
+        assessments = score_windows(chronological, model)
+    else:
+        assessments = [{"status": "collecting" if model else "model_unavailable", "score": None}]
+    if not device_1 and limit > 1:
+        key = (current_app._get_current_object(), current_user.id, device_id)
+        adaptive = _adaptive_live.get(key)
+        if adaptive and adaptive[0] > monotonic():
+            _, validated_through, prototype = adaptive
+            for end in range(REFERENCE_SAMPLES, len(chronological) + 1):
+                stamp = timestamp(chronological[end - 1]["ts"])
+                if stamp < validated_through:
+                    continue
+                windows = mark_windows(chronological[end - REFERENCE_SAMPLES:end], stamp)
+                if windows is not None and similarity(compare_windows(*windows), prototype) >= ADAPTIVE_MATCH:
+                    earlier, recent = windows
+                    assessments[end - 1].update(
+                        status="above", flag_source="adaptive",
+                        pulse_comparison={"earlier": round(earlier[0], 2), "recent": round(recent[0], 2)},
+                    )
+    preceding_button = None
+    for sample, assessment in zip(chronological, assessments):
+        sample["research_signal_score"] = assessment["score"]
+        sample["research_signal_status"] = assessment["status"]
+        sample["window_pulse"] = assessment.get("pulse_comparison", {}).get("recent")
+        if assessment["status"] == "above" and "pulse_comparison" in assessment:
+            sample["flag_pulse_comparison"] = assessment["pulse_comparison"]
+        for field in ("pain_index", "pain_index_basis", "vas_score", "pain_status", "assessment_label"):
+            sample.pop(field, None)
+        current_button = sample.get("button_pressed")
+        if not device_1 and current_button is not None:
+            sample["pain_mark"] = preceding_button is False and current_button is True
+            preceding_button = current_button
+    signal_assessment = dict(assessments[-1], threshold=model["threshold"] if model else None,
+                             window_packets=WINDOW_SIZE, required_packets=REFERENCE_SAMPLES,
+                             validation_status="research_only")
+    if not device_1:
+        signal_assessment["sensor_windows"] = {
+            field: threshold_window_value(chronological[-WINDOW_SIZE:], field) for field in SENSOR_MIN_CHANGE
+        }
     age = max(0, (datetime.now(timezone.utc) - latest_received_at).total_seconds())
     fresh_for_ms = int((freshness - age) * 1000)
     if fresh_for_ms <= 0:
         return jsonify(status="offline", device_id=device_id, fresh=False, samples=[])
     return jsonify(status="ok", device_id=device_id, reading=latest, fresh=True,
-                   age_seconds=int(age), fresh_for_ms=fresh_for_ms, samples=active_samples[::-1])
+                   age_seconds=int(age), fresh_for_ms=fresh_for_ms, samples=chronological,
+                   signal_assessment=signal_assessment)
 
 
 @dash_bp.route("/api/history")
 @dash_bp.route("/api/sensor-history")
 @login_required
 def api_history():
+    source = _requested_source()
+    if source == "firebase":
+        hours = max(1, min(request.args.get("hours", 168, type=int), 2160))
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
+        rows = _firebase_history_rows(max(1, min(request.args.get("limit", 500, type=int), 500)), since)
+        return jsonify(status="ok", data=rows, device_id=DEVICE_1)
     limit = max(1, min(request.args.get("limit", 500, type=int), 500))
     return jsonify(status="ok", data=_history_rows(limit), device_id=current_user.demo_patient_id or current_user.device_id)
 
@@ -259,6 +473,10 @@ def api_history():
 @dash_bp.get("/history.csv")
 @login_required
 def history_export():
+    if _requested_source() == "firebase":
+        hours = max(1, min(request.args.get("hours", 168, type=int), 2160))
+        rows = _firebase_history_rows(500, datetime.now(timezone.utc) - timedelta(hours=hours))
+        return _history_csv(rows, FIREBASE_RECORDING_FIELDS)
     return _history_csv(_history_rows(500))
 
 
@@ -288,15 +506,14 @@ def expert_history_page(subject):
     return _render_expert_history(subject, *_expert_patient(subject))
 
 
-def _history_csv(rows):
-    fields = RECORDING_FIELDS
+def _history_csv(rows, fields=RECORDING_FIELDS):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(["received_at_utc", *[field for field, _, _ in fields], "sos_button", "pain_stamp", "pain_stamp_at_utc"])
     for row in rows:
         button_event = row.get("button_event")
-        pressed = row["button_pressed"]
-        writer.writerow([row["ts"], *[row[field] for field, _, _ in fields],
+        pressed = row.get("button_pressed")
+        writer.writerow([row["ts"], *[row.get(field) for field, _, _ in fields],
                          int(pressed) if pressed is not None else "",
                          "Hardware button" if button_event else "",
                          button_event["occurred_at"] if button_event else ""])
@@ -305,9 +522,19 @@ def _history_csv(rows):
     })
 
 
+def _firebase_history_rows(limit=500, since=None):
+    archived = [reading for row in firebase_readings(limit=limit, since=since)
+                if (reading := normalize_record(row)) is not None]
+    direct = [_device_1_fields(row) for row in telemetry(
+        config.DEVICE_1_ID, session_record()["access_token"], limit=limit, since=since)]
+    return sorted(archived + direct, key=lambda row: timestamp(row["ts"]))[-limit:]
+
+
 @dash_bp.route("/api/daily-averages")
 @login_required
 def api_daily_averages():
+    if _requested_source() == "firebase":
+        return jsonify(status="ok", data=[])
     days = max(1, min(request.args.get("days", 30, type=int), 90))
     rows = score_readings(_telemetry(limit=500, since=datetime.now(timezone.utc) - timedelta(days=days)))
     daily = {}
@@ -327,7 +554,7 @@ def api_daily_averages():
 @login_required
 def api_diary_get():
     limit  = max(1, min(request.args.get("limit", 60, type=int) or 60, 365))
-    rows   = db.get_diary_entries(current_user.id, limit=limit)
+    rows   = db.get_diary_entries(current_user.id, limit=limit, device_source=_requested_source())
     return jsonify({"status": "ok", "data": rows})
 
 
@@ -354,6 +581,7 @@ def api_diary_post():
         self_rating   = self_rating,
         notes         = notes,
         ml_pain_avg   = ml_avg,
+        device_source = _requested_source(),
     )
     return jsonify({"status": "ok"})
 
@@ -390,9 +618,11 @@ def _db_time_as_iso(value):
 @login_required
 def api_pain_trends():
     """Return patient reports and hourly sensor summaries for diary graphs."""
+    source = _requested_source()
+    legacy = source == "firebase"
     days = max(1, min(request.args.get("days", 14, type=int) or 14, 90))
     reports = []
-    for row in db.get_pain_reports(current_user.id, days=days):
+    for row in db.get_pain_reports(current_user.id, days=days, device_source=source):
         item = dict(row)
         item["occurred_at_utc"] = _db_time_as_iso(item.get("occurred_at_utc"))
         item["started_at_utc"] = _db_time_as_iso(item.get("started_at_utc"))
@@ -406,8 +636,8 @@ def api_pain_trends():
 
     # SOS taps are deliberately separate from rated reports: they record the
     # event time without guessing a pain intensity for the patient.
-    for row in db.get_pain_sos_events(current_user.id, days=days):
-        sensor_readings = [{
+    for row in db.get_pain_sos_events(current_user.id, days=days, device_source=source):
+        sensor_readings = [] if legacy else [{
             "sample_number": sample.get("sample_number"),
             "occurred_at_utc": _db_time_as_iso(sample.get("occurred_at_utc")),
             "heart_rate": sample.get("heart_rate"),
@@ -448,7 +678,7 @@ def api_pain_trends():
 
     # Older daily self-ratings remain visible as check-ins. Their saved time is
     # shown because no time-of-day field was captured in the old diary form.
-    for row in db.get_legacy_diary_reports(current_user.id, days=days):
+    for row in db.get_legacy_diary_reports(current_user.id, days=days, device_source=source):
         reports.append({
             "id": f"legacy-{row['id']}",
             "report_type": "check_in",
@@ -468,7 +698,13 @@ def api_pain_trends():
 
     sensor_status = "ok"
     try:
-        if current_user.demo_patient_id:
+        if legacy:
+            sensor_rows, sensor_truncated = hourly_telemetry(
+                config.DEVICE_1_ID, session_record()["access_token"],
+                datetime.now(timezone.utc) - timedelta(days=days),
+            )
+            sensor_status = "ok"
+        elif current_user.demo_patient_id:
             sensor_rows, sensor_truncated = [], False
             sensor_status = "archive"
         else:
@@ -481,14 +717,15 @@ def api_pain_trends():
 
     event_status = "ok"
     try:
-        token = session_record()["access_token"]
-        if current_user.demo_patient_id:
+        if legacy:
+            events = []
+        elif current_user.demo_patient_id:
             end = timestamp(_archive_profile()["last_recorded_at"]) + timedelta(seconds=1)
             events = [row["button_event"] for row in score_readings(_telemetry(
                 limit=500, since=end - timedelta(days=days), until=end, sos_only=True,
             ))]
         else:
-            events = hardware_events(current_user.device_id, token, datetime.now(timezone.utc) - timedelta(days=days),
+            events = hardware_events(current_user.device_id, session_record()["access_token"], datetime.now(timezone.utc) - timedelta(days=days),
                                      score_samples=score_readings)
     except SupabaseError:
         events, event_status = [], "unavailable"
@@ -595,6 +832,7 @@ def api_pain_report_post():
         "activity": _optional_text("activity"),
         "relief": _optional_text("relief"),
         "notes": _optional_text("notes", 1000),
+        "device_source": _requested_source(),
     })
     return jsonify({"status": "ok", "id": report_id}), 201
 

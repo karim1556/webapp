@@ -17,6 +17,7 @@ class User(UserMixin):
         self.demo_patient_id  = demo_patient_id
         self.device_override  = device_override(row.get("device_id"), demo_patient_id)
         self.device_id        = self.device_override or default_device
+        self.wearer_assignment = (identity["app_metadata"] or {}).get("neurosync_dedicated_wearable")
         self.created_at       = row.get("created_at")
 
     def get_id(self):

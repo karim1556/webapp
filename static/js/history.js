@@ -46,8 +46,10 @@
     const period = windowSelect.type === 'date' ? 'day' : 'hours';
     exportUrl.searchParams.set(period, windowSelect.value);
     exportLink.href = exportUrl.href;
+    const apiUrl = new URL(exportLink.dataset.historyApi, window.location.origin);
+    apiUrl.search = exportUrl.search;
     try {
-      const response = await fetch(exportLink.dataset.historyApi + '?' + exportUrl.searchParams.toString(), { signal, cache: 'no-store' });
+      const response = await fetch(apiUrl, { signal, cache: 'no-store' });
       if (response.status === 401) {
         window.location.assign(exportLink.dataset.signIn);
         return;

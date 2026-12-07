@@ -1,0 +1,38 @@
+{
+  "dataset": "PainMonit Experimental Dataset v3",
+  "study_doi": "10.1038/s41597-024-03878-w",
+  "channel": "Ecg",
+  "features": [
+    "typical_hr",
+    "hr_spread",
+    "recent_hr_change"
+  ],
+  "weights": [
+    -0.007797912774701044,
+    -0.0050507401336566315,
+    -0.001188411970345996
+  ],
+  "threshold": 0.5186420196252731,
+  "participant_count": 49,
+  "pair_count": 2952,
+  "coverage": {
+    "recordings": 52,
+    "ratings": 2079,
+    "usable_windows": 1792
+  },
+  "validation": {
+    "ranking_accuracy": 0.4712118077864763,
+    "ranking_95pct_subject_bootstrap": [
+      0.4418796478205037,
+      0.4980610623526521
+    ],
+    "median_heart_rate_baseline_accuracy": 0.5027492698797813,
+    "difference_vs_baseline_95pct_subject_bootstrap": [
+      -0.07547855672409573,
+      0.009105156937987094
+    ],
+    "lower_rated_pairs_above_cutoff": 0.04370123129957317,
+    "higher_rated_pairs_above_cutoff": 0.025261836193749714
+  },
+  "window_packets": 25
+}

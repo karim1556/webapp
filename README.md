@@ -18,6 +18,7 @@ Open [Neurosync AI](http://127.0.0.1:5000) and sign in with a Supabase Auth acco
 | `SECRET_KEY` | Stable random Flask signing key |
 | `PHANTOMLIMB_ORIGIN` | App origin used in confirmation and reset links. Defaults to Render's external URL on Render. |
 | `PHANTOMLIMB_DEFAULT_DEVICE` | Shared Live Monitor device. Defaults to `C6525`. |
+| `FIREBASE_LIVE_URL` | Read-only Realtime Database endpoint for Device 1. Defaults to the original shared feed. |
 
 In Supabase **Authentication → URL Configuration**, allow both callbacks for your app origin. For the development server they are:
 
@@ -26,7 +27,7 @@ In Supabase **Authentication → URL Configuration**, allow both callbacks for y
 
 Use the same origin in the browser and in the allowlist. If you open the app through `localhost`, allow the two callbacks for that host as well. Keep `{{ .ConfirmationURL }}` in the Supabase confirmation and recovery email templates. Open links in the browser that started the request. Supabase sends the messages using the project's configured mail provider. [Supabase PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
 
-The dashboard, signal history, and sensor summaries fetch readings from `public.phantom_limb_telemetry`. Accounts, server-side sessions, device selections, diaries, and older button events use the private `neurosync_app` schema in Supabase Postgres.
+The Live Monitor toggle remembers the selected device in the browser. Device 1 shows the latest saved reading from the shared Firebase feed. Device 2 uses the patient’s existing Supabase selection for live readings, history, and sensor summaries. Accounts, server-side sessions, wearable pairings, diaries, and older button events use the private `neurosync_app` schema in Supabase Postgres.
 
 ## Supabase storage and Render
 
