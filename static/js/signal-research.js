@@ -27,6 +27,8 @@ const SignalResearch = (() => {
   function setup() {
     const value = document.querySelector('#signalResearchValue');
     const cutoff = document.querySelector('#signalResearchCutoff');
+    const results = document.querySelector('#deviceTwoResults');
+    const source = document.querySelector('#signalModelSource');
     const status = document.querySelector('#signalResearchStatus');
     const headline = document.querySelector('#signalResearchHeadline');
     const message = document.querySelector('#signalResearchMessage');
@@ -96,7 +98,7 @@ const SignalResearch = (() => {
           const adaptive = data.adaptive;
           const update = adaptive
             ? (adaptive.enabled ? ' The adaptive check passed and can add live flags.' :
-              ' The adaptive check is still being tested. The original model supplies live flags.') +
+              ' The adaptive check is still being tested. The standard checks remain active.') +
               ` Validation checked ${adaptive.held_out_marks} SOS marks and ${adaptive.comparison_windows} unmarked windows.`
             : ' The adaptive check is waiting for usable marks on at least four recording days.';
           if (readiness.textContent.trim() !== text + update) readiness.textContent = text + update;
@@ -122,6 +124,11 @@ const SignalResearch = (() => {
       sensorWindows = assessment?.sensor_windows || {};
       showSensorThresholds();
       showThreshold();
+      if (results) {
+        results.hidden = !Number.isFinite(assessment?.score);
+        source.textContent = assessment?.flag_source === 'multisensor' ? 'Multi-sensor model'
+          : assessment?.flag_source === 'adaptive' ? 'Personal SOS match' : 'Pulse model';
+      }
       value.textContent = number(assessment?.score);
       cutoff.textContent = number(assessment?.threshold);
       const state = Object.hasOwn(states, assessment?.status) ? assessment.status : 'waiting';

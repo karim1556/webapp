@@ -1239,6 +1239,10 @@ body { text-rendering: optimizeLegibility; }
 .signal-check-status[data-state="insufficient_signal"], .signal-check-status[data-state="model_unavailable"] { border-color: #7c918e; background: #f1f4f3; }
 .signal-check-details { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--line); }
 .signal-check-details summary { width: fit-content; color: var(--teal); font-weight: 650; font-size: .82rem; cursor: pointer; }
+#deviceTwoResults[hidden] { display: none; }
+#deviceTwoResults { margin: .9rem 0 0; gap: 1rem 2.5rem; }
+#deviceTwoResults dt { color: var(--muted); font-size: .8rem; }
+#deviceTwoResults dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .signal-check-details dl { margin-top: .65rem; }
 .signal-check-details dt { color: var(--muted); font-size: .75rem; }
 .signal-check-details dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }

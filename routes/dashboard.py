@@ -421,10 +421,11 @@ def api_live():
                 if stamp < validated_through:
                     continue
                 windows = mark_windows(chronological[end - REFERENCE_SAMPLES:end], stamp)
-                if windows is not None and similarity(compare_windows(*windows), prototype) >= ADAPTIVE_MATCH:
+                match = similarity(compare_windows(*windows), prototype) if windows is not None else None
+                if match is not None and match >= ADAPTIVE_MATCH:
                     earlier, recent = windows
                     assessments[end - 1].update(
-                        status="above", flag_source="adaptive",
+                        status="above", flag_source="adaptive", score=match, threshold=ADAPTIVE_MATCH,
                         pulse_comparison={"earlier": round(earlier[0], 2), "recent": round(recent[0], 2)},
                     )
     if not device_1 and limit > 1 and current_app.config.get("SOS_MULTISENSOR"):

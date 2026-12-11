@@ -21,7 +21,7 @@ def create_app():
     app = Flask(__name__, template_folder=os.path.join(config.BASE_DIR, "templates"), static_folder=static_dir)
     app.config.update(
         SECRET_KEY=config.SECRET_KEY,
-        SOS_MULTISENSOR=os.environ.get("NEUROSYNC_SOS_MULTISENSOR") == "1",
+        SOS_MULTISENSOR=os.environ.get("NEUROSYNC_SOS_MULTISENSOR", "1") == "1",
         SESSION_COOKIE_NAME="phantomlimb_session",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -93,7 +93,13 @@ def create_app():
     def healthz():
         with closing(db.get_db()) as conn:
             conn.execute("SELECT id FROM auth_sessions LIMIT 0")
-        return jsonify(status="ok")
+        check = {"synthetic_check": "disabled"}
+        if app.config["SOS_MULTISENSOR"]:
+            from ml.sos_matcher import deployment_check
+            check = deployment_check()
+            if check["synthetic_check"] != "passed":
+                return jsonify(status="unavailable", device_2=check), 503
+        return jsonify(status="ok", device_2=check)
 
     @app.get("/manifest.json")
     def manifest():

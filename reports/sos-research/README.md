@@ -1,6 +1,6 @@
 # Device 2 SOS research results
 
-This experiment uses simulated button presses. It does not establish pain detection, clinical accuracy or real-world safety. No patient records were used. The research switch defaults to off.
+This experiment uses simulated button presses. It does not establish pain detection, clinical accuracy or real-world safety. No patient records were used. The local webapp enables this research check for Device 2 by default.
 
 | Evaluation | Scored cases | Accuracy | SOS caught among scored presses | False alarms among scored unmarked cases | SOS caught including skipped presses |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -35,4 +35,4 @@ python -m ml.replay_sos
 python -m ml.evaluate_sos_matcher
 ~~~
 
-The trained model is included. To retrain it, run `python -m ml.train_sos_matcher` before evaluation. To try the optional monitor locally, start Flask with `NEUROSYNC_SOS_MULTISENSOR=1 python app.py` and select Device 2. Restart without that variable to return to the original matcher.
+The trained model is included. To retrain it, run `python -m ml.train_sos_matcher` before evaluation. Run `python app.py` and select Device 2. To disable the multi-sensor model, restart with `NEUROSYNC_SOS_MULTISENSOR=0 python app.py`.

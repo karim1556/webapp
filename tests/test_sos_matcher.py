@@ -43,11 +43,16 @@ class MatcherTests(unittest.TestCase):
         self.assertIsNone(features(rows))
 
 class LiveMatcherTests(unittest.TestCase):
-    def test_opt_in_device_two(self):
+    def test_default_device_two(self):
         from unittest.mock import patch
         from app import create_app
-        app = create_app()
-        app.config['SOS_MULTISENSOR'] = True
+        with patch.dict('os.environ', NEUROSYNC_SOS_MULTISENSOR='0'):
+            self.assertFalse(create_app().config['SOS_MULTISENSOR'])
+        with patch.dict('os.environ'):
+            import os
+            os.environ.pop('NEUROSYNC_SOS_MULTISENSOR', None)
+            app = create_app()
+        self.assertTrue(app.config['SOS_MULTISENSOR'])
         client = app.test_client()
         session = dict(user_id=1,access_token='test')
         user = dict(id=1, username='test',email='test@example.test',device_id=None)
@@ -57,7 +62,20 @@ class LiveMatcherTests(unittest.TestCase):
              patch('routes.dashboard.telemetry',return_value=packets()[::-1]):
             def check(source):
                 return client.get('/api/live?limit=50&source='+source).json['signal_assessment']
-            self.assertEqual(check('supabase')['flag_source'],'multisensor')
+            self.assertIn('id="signalModelSource"', client.get('/dashboard').get_data(as_text=True))
+            from ml.sos_matcher import FIELDS
+            for recent, status, score in [
+                ((84,15,1,10,45,2,98,33,50), 'below', 0.098),
+                ((84,19,4,20,36,1.5,97,33.5,55), 'above', 0.8474),
+            ]:
+                rows = packets()
+                for i, row in enumerate(rows):
+                    row.update(zip(FIELDS, (72,15,1,10,45,2,98,33,50) if i<25 else recent))
+                with patch('routes.dashboard.telemetry',return_value=rows[::-1]):
+                    result = check('supabase')
+                    self.assertEqual(result['flag_source'],'multisensor')
+                    self.assertEqual((result['status'], result['score'], result['threshold']),
+                                     (status, score, 0.49))
             self.assertNotEqual(check('firebase').get('flag_source'),'multisensor')
             app.config['SOS_MULTISENSOR'] = False
             self.assertNotEqual(check('supabase').get('flag_source'),'multisensor')
@@ -77,3 +95,17 @@ class CausalTests(unittest.TestCase):
         original = [dict(status='above',flag_source='adaptive') for _ in rows]
         apply_matcher(rows,original,load_matcher())
         self.assertEqual(original[-1],dict(status='above',flag_source='adaptive'))
+
+
+class DeploymentTests(unittest.TestCase):
+    def test_health_checks_device_two_inference(self):
+        from unittest.mock import patch
+        from app import create_app
+        app = create_app()
+        app.config['SOS_MULTISENSOR'] = True
+        with patch('app.db.get_db'):
+            response = app.test_client().get('/healthz')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json['device_2'], {'synthetic_check':'passed','cutoff':0.49})
+            app.config['SOS_MULTISENSOR'] = False
+            self.assertEqual(app.test_client().get('/healthz').json['device_2']['synthetic_check'],'disabled')

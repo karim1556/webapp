@@ -77,3 +77,30 @@ def apply_matcher(rows, assessments, bundle):
         item.update(status='above' if passed else 'below',
                     score=round(float(score), 4), threshold=bundle['cutoff'],
                     flag_source='multisensor')
+
+
+@lru_cache(maxsize=1)
+def deployment_check():
+    """Run once per worker using fixed synthetic packets, without reading any accounts."""
+    from datetime import timedelta, timezone
+    from ml.signal_threshold import load_model, score_windows
+
+    bundle = load_matcher()
+    if bundle is None:
+        return {'synthetic_check': 'failed'}
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    initial = (72, 15, 1, 10, 45, 2, 98, 33, 50)
+    for latest, expected in [
+        ((84, 15, 1, 10, 45, 2, 98, 33, 50), 'below'),
+        ((84, 19, 4, 20, 36, 1.5, 97, 33.5, 55), 'above'),
+    ]:
+        rows = [
+            dict(zip(FIELDS, initial if i < 25 else latest),
+                 ts=(start + timedelta(seconds=i * 2)).isoformat(), finger_detected=True)
+            for i in range(REFERENCE_SAMPLES)
+        ]
+        results = score_windows(rows, load_model('device_2'))
+        apply_matcher(rows, results, bundle)
+        if results[-1].get('flag_source') != 'multisensor' or results[-1]['status'] != expected:
+            return {'synthetic_check': 'failed'}
+    return {'synthetic_check': 'passed', 'cutoff': bundle['cutoff']}
