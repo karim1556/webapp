@@ -1,0 +1,29 @@
+{
+  "synthetic_only": true,
+  "original": {
+    "tp": 7,
+    "fp": 1,
+    "fn": 230,
+    "tn": 534,
+    "skipped": 428,
+    "skipped_sos": 161,
+    "accuracy": 0.7008,
+    "recall": 0.0295,
+    "recall_all": 0.0176,
+    "precision": 0.875,
+    "false_positive_rate": 0.0019
+  },
+  "updated": {
+    "tp": 132,
+    "fp": 40,
+    "fn": 105,
+    "tn": 495,
+    "skipped": 428,
+    "skipped_sos": 161,
+    "accuracy": 0.8122,
+    "recall": 0.557,
+    "recall_all": 0.3317,
+    "precision": 0.7674,
+    "false_positive_rate": 0.0748
+  }
+}

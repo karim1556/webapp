@@ -1,0 +1,90 @@
+{
+  "synthetic_only": true,
+  "cutoff": 0.49,
+  "matched": {
+    "pulse": {
+      "tp": 5,
+      "fp": 47,
+      "fn": 318,
+      "tn": 528,
+      "skipped": 702,
+      "skipped_sos": 217,
+      "accuracy": 0.5935,
+      "recall": 0.0155,
+      "recall_all": 0.0093,
+      "precision": 0.0962,
+      "false_positive_rate": 0.0817
+    },
+    "multisensor": {
+      "tp": 197,
+      "fp": 65,
+      "fn": 126,
+      "tn": 510,
+      "skipped": 702,
+      "skipped_sos": 217,
+      "accuracy": 0.7873,
+      "recall": 0.6099,
+      "recall_all": 0.3648,
+      "precision": 0.7519,
+      "false_positive_rate": 0.113
+    },
+    "multisensor_windows": 888
+  },
+  "midpoint": {
+    "pulse": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 318,
+      "tn": 705,
+      "skipped": 572,
+      "skipped_sos": 217,
+      "accuracy": 0.6907,
+      "recall": 0.0155,
+      "recall_all": 0.0093,
+      "precision": 1.0,
+      "false_positive_rate": 0.0
+    },
+    "multisensor": {
+      "tp": 197,
+      "fp": 45,
+      "fn": 126,
+      "tn": 660,
+      "skipped": 572,
+      "skipped_sos": 217,
+      "accuracy": 0.8337,
+      "recall": 0.6099,
+      "recall_all": 0.3648,
+      "precision": 0.814,
+      "false_positive_rate": 0.0638
+    },
+    "multisensor_windows": 1017
+  },
+  "continuous": {
+    "pulse": {
+      "tp": 5,
+      "fp": 219,
+      "fn": 195,
+      "tn": 316,
+      "skipped": 65,
+      "skipped_sos": 65,
+      "accuracy": 0.4367,
+      "recall": 0.025,
+      "recall_all": 0.0189,
+      "precision": 0.0223,
+      "false_positive_rate": 0.4093
+    },
+    "multisensor": {
+      "tp": 139,
+      "fp": 264,
+      "fn": 61,
+      "tn": 271,
+      "skipped": 65,
+      "skipped_sos": 65,
+      "accuracy": 0.5578,
+      "recall": 0.695,
+      "recall_all": 0.5245,
+      "precision": 0.3449,
+      "false_positive_rate": 0.4935
+    }
+  }
+}

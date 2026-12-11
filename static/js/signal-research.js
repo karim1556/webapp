@@ -130,7 +130,13 @@ const SignalResearch = (() => {
         [headline.textContent, message.textContent] = states[state];
       }
 
-      if (state === 'above') {
+      if (assessment?.flag_source === 'multisensor') {
+        message.textContent = state === 'above'
+          ? 'Multiple signals matched a pattern learned from simulated SOS events. Research only.'
+          : 'No match to the simulated SOS patterns in these readings. Research only.';
+      } else if (state !== 'above') {
+        message.textContent = states[state][1];
+      } else {
         message.textContent = assessment?.flag_source === 'adaptive'
           ? 'The readings matched a pattern learned from earlier SOS marks on this device.'
           : states.above[1];

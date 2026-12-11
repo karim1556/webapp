@@ -21,6 +21,7 @@ def create_app():
     app = Flask(__name__, template_folder=os.path.join(config.BASE_DIR, "templates"), static_folder=static_dir)
     app.config.update(
         SECRET_KEY=config.SECRET_KEY,
+        SOS_MULTISENSOR=os.environ.get("NEUROSYNC_SOS_MULTISENSOR") == "1",
         SESSION_COOKIE_NAME="phantomlimb_session",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",

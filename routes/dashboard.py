@@ -427,6 +427,9 @@ def api_live():
                         status="above", flag_source="adaptive",
                         pulse_comparison={"earlier": round(earlier[0], 2), "recent": round(recent[0], 2)},
                     )
+    if not device_1 and limit > 1 and current_app.config.get("SOS_MULTISENSOR"):
+        from ml.sos_matcher import apply_matcher, load_matcher
+        apply_matcher(chronological, assessments, load_matcher())
     preceding_button = None
     for sample, assessment in zip(chronological, assessments):
         sample["research_signal_score"] = assessment["score"]
@@ -440,7 +443,7 @@ def api_live():
         if not device_1 and current_button is not None:
             sample["pain_mark"] = preceding_button is False and current_button is True
             preceding_button = current_button
-    signal_assessment = dict(assessments[-1], threshold=model["threshold"] if model else None,
+    signal_assessment = dict(assessments[-1], threshold=assessments[-1].get("threshold", model["threshold"] if model else None),
                              window_packets=WINDOW_SIZE, required_packets=REFERENCE_SAMPLES,
                              validation_status="research_only")
     if not device_1:
