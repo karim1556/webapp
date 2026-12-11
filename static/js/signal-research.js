@@ -54,7 +54,7 @@ const SignalResearch = (() => {
       const shown = learned || {bpm: Number(starting), direction: 'above'};
       const reached = crossed(shown, pulse);
       valueNode.textContent = `${shown.bpm} ${units} or ${shown.direction}`;
-      sourceNode.textContent = learned ? 'Learned from your SOS marks' : 'Simulation-based reference';
+      sourceNode.textContent = learned ? 'Learned from your SOS marks' : 'Starting reference';
       card.dataset.state = reached ? 'above' : 'waiting';
       statusNode.textContent = !Number.isFinite(pulse) ? 'Waiting for clean readings.'
         : learned ? (reached ? 'Threshold reached' : 'Threshold not reached')
@@ -139,8 +139,8 @@ const SignalResearch = (() => {
 
       if (assessment?.flag_source === 'multisensor') {
         message.textContent = state === 'above'
-          ? 'Multiple signals matched a pattern learned from simulated SOS events. Research only.'
-          : 'No match to the simulated SOS patterns in these readings. Research only.';
+          ? 'The score reached the SOS pattern cutoff. Research only.'
+          : 'The score stayed below the SOS pattern cutoff. Research only.';
       } else if (state !== 'above') {
         message.textContent = states[state][1];
       } else {
