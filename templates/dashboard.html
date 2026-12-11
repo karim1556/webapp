@@ -79,26 +79,20 @@
       <canvas id="signalResearchChart" role="img" aria-label="Timeline of model flags and SOS presses"></canvas>
     </div>
     <p id="signalResearchCaption" class="signal-panel-caption" hidden>Hover or tap a point or SOS mark to see the recorded readings. Gaps show where the model couldn’t check the signal.</p>
+    {% if legacy %}
     <details class="signal-check-details">
       <summary>How this check works</summary>
       <p id="signalFlagValues" class="page-sub" hidden></p>
-      {% if not legacy %}
-      <p class="page-sub">The multi-sensor model compares changes across 50 readings. The cutoff works like a pass mark. A score of 0.49 or higher triggers a flag. The score does not measure pain. This research model can raise false alarms and has not been validated on patients. A validated personal match takes priority. If the model or required signals are unavailable, the app uses the pulse check when possible.</p>
-      {% else %}
       <p class="page-sub">The model compares your latest 25 readings with an earlier set. A flag is an experimental signal check and can’t establish whether you’re in pain.</p>
       <dl class="signal-research-values">
         <div><dt>Pattern match score</dt><dd id="signalResearchValue">—</dd></div>
         <div><dt>Score needed to flag a pattern</dt><dd id="signalResearchCutoff">—</dd></div>
       </dl>
-      {% endif %}
     </details>
-    {% if not legacy %}
-    <section class="signal-check-details" aria-labelledby="learningTitle">
-      <h3 class="chart-title" id="learningTitle">Learning from SOS marks</h3>
-      <p class="page-sub" id="learningReadiness" role="status"
-         data-url="{{ url_for('dashboard.learning_readiness', source='supabase') }}">Checking saved SOS marks…</p>
-      <p class="signal-panel-caption">Counts describe the selected wearable. A personal update needs recordings linked to one wearer and enough later examples to test it.</p>
-    </section>
+    {% else %}
+    <p id="signalFlagValues" class="page-sub" hidden></p>
+    <p class="page-sub" id="learningReadiness" role="status" hidden
+       data-url="{{ url_for('dashboard.learning_readiness', source='supabase') }}">Couldn’t check saved SOS marks.</p>
     {% endif %}
   </section>
 
@@ -147,6 +141,6 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/charts.js', v='device-sos-1') }}"></script>
 <script src="{{ url_for('static', filename='js/telemetry-chart.js', v='neurosync-1') }}"></script>
-<script src="{{ url_for('static', filename='js/signal-research.js', v='13') }}"></script>
+<script src="{{ url_for('static', filename='js/signal-research.js', v='14') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js', v='signal-research-1') }}"></script>
 {% endblock %}

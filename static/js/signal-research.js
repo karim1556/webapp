@@ -94,16 +94,9 @@ const SignalResearch = (() => {
           sensorThresholds = data.sensor_thresholds || {};
           showSensorThresholds();
           showThreshold();
-          const text = `${data.marks} SOS marks in the last 90 days. ${data.usable} of ${data.checked} checked had enough clean readings, across ${data.usable_days} recording days.`;
-          const adaptive = data.adaptive;
-          const update = adaptive
-            ? (adaptive.enabled ? ' The adaptive check passed and can add live flags.' :
-              ' The adaptive check is still being tested. The standard checks remain active.') +
-              ` Validation checked ${adaptive.held_out_marks} SOS marks and ${adaptive.comparison_windows} unmarked windows.`
-            : ' The adaptive check is waiting for usable marks on at least four recording days.';
-          if (readiness.textContent.trim() !== text + update) readiness.textContent = text + update;
+          readiness.hidden = true;
         } catch {
-          readiness.textContent = 'Couldn’t check saved SOS marks.';
+          readiness.hidden = false;
         } finally {
           checking = false;
           if (refreshPending) {
